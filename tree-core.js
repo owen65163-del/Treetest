@@ -63,8 +63,8 @@ function fromOutline(rootName,text,prior){
 }
 function encodeStudy(raw){const bytes=new TextEncoder().encode(JSON.stringify(normalizeStudy(raw)));let binary="";bytes.forEach(b=>binary+=String.fromCharCode(b));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 function decodeStudy(value){
-  let token=String(value).trim(),found=token.match(/(?:#|[?&])s=([^&#]+)/);if(found)token=found[1];else if(token.startsWith("s="))token=token.slice(2);
-  if(!/^[\w+\/=\-.%]+$/.test(token)||token.length>350000)throw Error("Paste a valid TreeTest study link containing #s=.");
+  let token=String(value).trim(),found=token.match(/(?:#|[?&])(?:s|edit|remote)=([^&#]+)/);if(found)token=found[1];else token=token.replace(/^(?:s|edit|remote)=/,"");
+  if(!/^[\w+\/=\-.%]+$/.test(token)||token.length>350000)throw Error("Provide a valid TreeTest Studio study link.");
   try{token=decodeURIComponent(token).replace(/-/g,"+").replace(/_/g,"/");const b=atob(token.padEnd(Math.ceil(token.length/4)*4,"="));return normalizeStudy(JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0)))))}catch(e){throw Error("Unable to import the study. Check that the complete study link was copied. "+e.message)}
 }
 function studyKey(s){return JSON.stringify([s.study_id,s.name,s.instructions,s.tree,s.tasks.map(t=>({id:t.id,prompt:t.prompt,correct:[...t.correct].sort()}))])}
@@ -83,10 +83,10 @@ function scoreAttempt(task,attempt,idx){
   const success=!skipped&&task.correct.includes(selected);
   const direct=!skipped&&selected!==null&&JSON.stringify(path)===JSON.stringify(idx.nodes.get(selected)?.path);
   const outcome=skipped?"skipped":success?(direct?"direct_success":"indirect_success"):(direct?"direct_failure":"indirect_failure");
-  return {task_id:task.id,path:[...path],selected_id:skipped?null:selected,skipped,duration_ms:attempt.duration_ms,first_click_id:first,first_click_correct:first!==null&&expectedFirst.has(first),backtracks,success,direct,outcome};
+  return {task_id:task.id,path:[...path],selected_id:skipped?null:selected,skipped,duration_ms:attempt.duration_ms,first_click_id:first,first_click_correct:first!==null&&expectedFirst.has(first),backtracks,success,direct,outcome,...(attempt.unattempted===true?{unattempted:true}:{})};
 }
 function normalizeResponse(raw,source=""){
-  if(!raw||raw.format!=="treetest-response"||raw.version!==1)throw Error("Expected a TreeTest Studio response JSON file.");
+  if(!raw||raw.format!=="treetest-response"||![1,2].includes(raw.version))throw Error("Expected a TreeTest Studio response JSON file.");
   const study=normalizeStudy(raw.study),idx=indexTree(study.tree),response_id=clean(raw.response_id,160);
   if(!response_id)throw Error("Response ID is missing.");
   if(!Array.isArray(raw.attempts)||raw.attempts.length!==study.tasks.length)throw Error("Only completed responses, including skipped tasks, can be imported.");
@@ -96,10 +96,15 @@ function normalizeResponse(raw,source=""){
     const a=map.get(t.id);if(!a||!pathValid(a.path,idx))throw Error("A task contains an invalid navigation path.");
     const skipped=a.skipped===true,selected=skipped?null:clean(a.selected_id,120);
     if(!skipped&&(!selected||selected===idx.root||selected!==a.path.at(-1)))throw Error("The selected destination does not match its path.");
+    const unattempted=a.unattempted===true;
+    if(unattempted){
+      if(!skipped||a.path.length!==1||a.selected_id!=null||a.duration_ms!==null)throw Error("A task not started must be skipped with no destination, visits or timing.");
+      return scoreAttempt(t,{path:a.path,selected_id:null,skipped:true,unattempted:true,duration_ms:null},idx);
+    }
     if(typeof a.duration_ms!=="number"||!Number.isFinite(a.duration_ms)||a.duration_ms<0)throw Error("Invalid task duration.");
     return scoreAttempt(t,{path:a.path,selected_id:selected,skipped,duration_ms:Math.round(a.duration_ms)},idx);
   });
-  return {format:"treetest-response",version:1,response_id,participant:clean(raw.participant,120),notes:clean(raw.notes,3000),study,started_at:date(raw.started_at),completed_at:date(raw.completed_at),attempts,synthetic:raw.synthetic===true,source:clean(source||raw.source,180)};
+  return {format:"treetest-response",version:attempts.some(a=>a.unattempted)?2:1,response_id,participant:clean(raw.participant,120),notes:clean(raw.notes,3000),study,started_at:date(raw.started_at),completed_at:date(raw.completed_at),attempts,synthetic:raw.synthetic===true,source:clean(source||raw.source,180)};
 }
 function identity(r){return JSON.stringify([r.study.study_id,r.response_id])}
 function splitDatasets(responses){const map=new Map();for(const r of responses){const key=studyKey(r.study);if(!map.has(key))map.set(key,{key,study:r.study,responses:[]});map.get(key).responses.push(r)}return [...map.values()].sort((a,b)=>a.study.name.localeCompare(b.study.name)||a.key.localeCompare(b.key))}
@@ -107,7 +112,7 @@ const median=xs=>{if(!xs.length)return null;const x=[...xs].sort((a,b)=>a-b),m=M
 function metrics(attempts){
   const N=attempts.length,distribution=Object.fromEntries(OUTCOMES.map(x=>[x,0]));for(const a of attempts)distribution[a.outcome]++;
   const rate=n=>N?n/N:0;
-  return {N,distribution,success:rate(distribution.direct_success+distribution.indirect_success),direct_success:rate(distribution.direct_success),directness:rate(distribution.direct_success+distribution.direct_failure),first_click:rate(attempts.filter(a=>a.first_click_correct).length),skip:rate(distribution.skipped),median_ms:median(attempts.map(a=>a.duration_ms)),mean_backtracks:N?attempts.reduce((s,a)=>s+a.backtracks,0)/N:0};
+  return {N,distribution,success:rate(distribution.direct_success+distribution.indirect_success),direct_success:rate(distribution.direct_success),directness:rate(distribution.direct_success+distribution.direct_failure),first_click:rate(attempts.filter(a=>a.first_click_correct).length),skip:rate(distribution.skipped),unattempted:attempts.filter(a=>a.unattempted).length,timed_attempts:attempts.filter(a=>Number.isFinite(a.duration_ms)).length,median_ms:median(attempts.map(a=>a.duration_ms).filter(Number.isFinite)),mean_backtracks:N?attempts.reduce((s,a)=>s+a.backtracks,0)/N:0};
 }
 function countMap(values,fn){const m=new Map();values.forEach(a=>{const key=fn(a);m.set(key,(m.get(key)||0)+1)});return m}
 function compute(responses){
@@ -118,8 +123,8 @@ function compute(responses){
   const tasks=study.tasks.map(t=>{
     const attempts=responses.map(r=>r.attempts.find(a=>a.task_id===t.id)),expectedFirst=[...new Set(t.correct.map(x=>idx.nodes.get(x).path[1]))];
     const clicks=countMap(attempts,a=>a.first_click_id||null),destinations=countMap(attempts,a=>a.selected_id||null);
-    const sequences=new Map();for(const a of attempts){const k=JSON.stringify([a.path,a.outcome]);if(!sequences.has(k))sequences.set(k,{path:a.path,outcome:a.outcome,count:0,elapsed:[]});const item=sequences.get(k);item.count++;item.elapsed.push(a.duration_ms)}
-    const paths=[...sequences.values()].map(x=>({path:x.path,outcome:x.outcome,count:x.count,median_ms:median(x.elapsed)})).sort((a,b)=>b.count-a.count||a.path.length-b.path.length);
+    const sequences=new Map();for(const a of attempts){const k=JSON.stringify([a.path,a.outcome,a.unattempted===true]);if(!sequences.has(k))sequences.set(k,{path:a.path,outcome:a.outcome,unattempted:a.unattempted===true,count:0,elapsed:[]});const item=sequences.get(k);item.count++;if(Number.isFinite(a.duration_ms))item.elapsed.push(a.duration_ms)}
+    const paths=[...sequences.values()].map(x=>({path:x.path,outcome:x.outcome,unattempted:x.unattempted,count:x.count,median_ms:median(x.elapsed)})).sort((a,b)=>b.count-a.count||a.path.length-b.path.length);
     return {task:t,...metrics(attempts),attempts,expectedFirst,clicks,destinations,paths};
   });
   return {study,idx,N:responses.length,all:metrics(all),tasks};

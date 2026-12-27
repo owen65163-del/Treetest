@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Accessible navigation tree testing and UX research analytics.">
 <title>TreeTest Studio — Study setup</title>
-<link rel="stylesheet" href="style.css">
-<script src="tree-core.js" defer></script><script src="app.js" defer></script><script src="analysis-ui.js" defer></script>
+<link rel="stylesheet" href="style.css?v=2.2">
+<script src="tree-core.js?v=2" defer></script><script src="app.js?v=2.2" defer></script><script src="analysis-ui.js?v=2" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -14,24 +14,28 @@
     <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><rect x="11" y="3" width="10" height="7" rx="2" fill="#fff"/><path d="M16 10v6M6 16h20M6 16v5m10-5v5m10-5v5" stroke="#DDEBFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2.5" y="21" width="7" height="7" rx="1.7" fill="#fff"/><rect x="12.5" y="21" width="7" height="7" rx="1.7" fill="#fff"/><rect x="22.5" y="21" width="7" height="7" rx="1.7" fill="#fff"/></svg></span>
     <span>TreeTest<span class="brand-studio"> Studio</span></span>
   </a>
-  <nav aria-label="Research workflow" id="research-nav"><button class="nav-item active" id="nav-setup" aria-current="page">Study setup</button><button class="nav-item" id="nav-test" disabled>Run test</button><button class="nav-item" id="nav-analysis">Analysis results</button></nav>
+  <nav aria-label="Research workflow" id="research-nav">
+    <button class="nav-item active" id="nav-setup" aria-current="page"><span class="icon mobile-nav-icon" data-icon="edit"></span><span>Study setup</span></button>
+    <button class="nav-item" id="nav-test" disabled><span class="icon mobile-nav-icon" data-icon="tree"></span><span>Run test</span></button>
+    <button class="nav-item" id="nav-analysis"><span class="icon mobile-nav-icon" data-icon="chart"></span><span>Analysis results</span></button>
+  </nav>
   <button class="button subtle help-trigger" id="help-btn"><span class="icon" data-icon="help"></span> How to use</button>
 </div></header>
 <main id="main" class="main" tabindex="-1">
 <section id="setup-view" aria-labelledby="setup-heading">
-  <div class="setup-head"><div><h1 id="setup-heading">Study setup</h1><p>Create a navigation tree, set task scenarios, and test how easily people find things.</p></div><div class="setup-actions"><button class="button secondary" id="blank-btn"><span class="icon" data-icon="plus"></span> Blank study</button><button class="button secondary" id="sample-btn"><span class="icon" data-icon="tree"></span> Load example study</button></div></div>
+  <div class="setup-head"><div><h1 id="setup-heading">Study setup</h1><p>Create a navigation tree, set task scenarios, and test how easily people find things.</p></div><div class="setup-actions"><button class="button secondary" id="blank-btn"><span class="icon" data-icon="plus"></span> Blank study</button><button class="button secondary" id="sample-btn"><span class="icon" data-icon="tree"></span> Load example study</button><button class="button secondary" id="import-btn"><span class="icon" data-icon="import"></span> Import a study</button></div></div>
   <div class="setup-grid">
     <div class="setup-main">
       <section class="setup-panel" aria-labelledby="study-details">
         <div class="editor-heading"><span class="section-icon blue"><span class="icon" data-icon="file"></span></span><div><h2 id="study-details">Study details</h2><p>Define the participant-facing name and instructions.</p></div></div>
-        <label for="study-name">Study name</label><input id="study-name" maxlength="140" placeholder="e.g. Website navigation study" required>
-        <label for="study-instructions">Participant instructions</label><textarea id="study-instructions" rows="3" maxlength="1500" placeholder="Explain how to complete the scenarios."></textarea>
+        <label for="study-name">Study name</label><input id="study-name" autocomplete="off" maxlength="140" placeholder="e.g. Website navigation study" required>
+        <label for="study-instructions">Participant instructions</label><textarea id="study-instructions" autocomplete="off" rows="3" maxlength="1500" placeholder="Explain how to complete the scenarios."></textarea>
       </section>
       <section class="setup-panel" aria-labelledby="tree-heading">
         <div class="editor-heading"><span class="section-icon blue"><span class="icon" data-icon="tree"></span></span><div><h2 id="tree-heading">Navigation tree</h2><p>Use indentation to define the hierarchy that participants will see.</p></div></div>
-        <label for="root-name">Root navigation label</label><input id="root-name" maxlength="180" placeholder="e.g. Website" value="Website">
+        <label for="root-name">Root navigation label</label><input id="root-name" autocomplete="off" maxlength="180" placeholder="e.g. Website" value="Website">
         <div class="tree-editor-grid">
-          <div><label for="tree-outline">Navigation outline</label><p class="field-hint" id="outline-hint">One item per line; indent each nested level by two spaces.</p><textarea id="tree-outline" rows="12" aria-describedby="outline-hint" spellcheck="false" placeholder="Home&#10;Plan a trip&#10;  Station availability&#10;  Map&#10;Account&#10;  Profile"></textarea><button class="button secondary full" id="apply-tree"><span class="icon" data-icon="check"></span> Apply navigation tree</button><p id="tree-error" class="error" role="alert" hidden></p></div>
+          <div><label for="tree-outline">Navigation outline</label><p class="field-hint" id="outline-hint">One item per line; indent each nested level by two spaces.</p><textarea id="tree-outline" autocomplete="off" rows="12" aria-describedby="outline-hint" spellcheck="false" placeholder="Home&#10;Plan a trip&#10;  Station availability&#10;  Map&#10;Account&#10;  Profile"></textarea><button class="button secondary full" id="apply-tree"><span class="icon" data-icon="check"></span> Apply navigation tree</button><p id="tree-error" class="error" role="alert" hidden></p></div>
           <div><h3 class="tree-preview-label">Tree preview</h3><p class="field-hint" id="tree-count">No navigation items yet.</p><div id="tree-preview" class="tree-preview" tabindex="0" role="region" aria-label="Navigation tree preview"><p>Apply your outline to preview the hierarchy.</p></div></div>
         </div>
       </section>
@@ -39,14 +43,25 @@
         <div class="editor-heading task-heading"><span class="section-icon green"><span class="icon" data-icon="list"></span></span><div><h2 id="tasks-heading">Task scenarios</h2><p>Describe a goal and mark every acceptable destination.</p></div><button class="button secondary" id="add-task"><span class="icon" data-icon="plus"></span> Add task</button></div>
         <div class="task-list" id="task-list"></div>
       </section>
-      <section class="start-panel"><p id="setup-error" class="error" role="alert" hidden></p><button class="button primary" id="start-study"><span class="icon" data-icon="play"></span> Start this study</button><span class="muted-text">Correct destinations are hidden during testing.</span></section>
+      <section class="start-panel"><p id="setup-error" class="error" role="alert" hidden></p><div class="study-form-actions"><button class="button secondary" id="save-study"><span class="icon" data-icon="save"></span> Save</button><button class="button primary" id="start-study"><span class="icon" data-icon="play"></span> Start this study</button></div><span class="muted-text">Correct destinations are hidden during testing.</span></section>
     </div>
     <aside class="setup-side" aria-label="Study sharing and import">
-      <section class="setup-panel"><span class="section-icon blue"><span class="icon" data-icon="link"></span></span><h2>Active study</h2><p id="active-study-name">No active study. Start a new study to generate a participant link.</p><div id="active-study-controls" class="active-study-controls" hidden><button class="button secondary full" id="resume-test"><span class="icon" data-icon="play"></span> Resume test</button><button class="button secondary full" id="setup-new-response"><span class="icon" data-icon="plus"></span> New participant response</button></div>
-        <button class="button secondary full" id="copy-link" disabled><span class="icon" data-icon="copy"></span> Copy participant link</button><label for="share-link" id="share-label" hidden>Participant link</label><textarea id="share-link" rows="3" readonly hidden></textarea><p>Share links include the study definition. Do not include confidential content in task scenarios.</p>
+      <section class="setup-panel">
+        <span class="section-icon blue"><span class="icon" data-icon="link"></span></span>
+        <h2>Study links</h2><p id="link-status" role="status">Save the study to generate both links.</p>
+        <div class="study-link-option">
+          <h3>Edit study link</h3><p>Reopen these saved study details to edit them later.</p>
+          <div class="link-field" id="edit-link-field" hidden><label class="sr-only" for="edit-link">Edit study link</label><input id="edit-link" readonly></div>
+          <button type="button" class="button secondary full" id="copy-edit-link" disabled><span class="icon" data-icon="copy"></span> Copy edit study link</button>
+          <button type="button" class="button secondary full" id="download-study" disabled><span class="icon" data-icon="file"></span> Download study JSON</button>
+        </div>
+        <div class="study-link-option">
+          <h3>For remote user link</h3><p>Share a testing-only page. Participants send their completed response back to you.</p>
+          <div class="link-field" id="remote-link-field" hidden><label class="sr-only" for="remote-link">For remote user link</label><input id="remote-link" readonly></div>
+          <button type="button" class="button secondary full" id="copy-remote-link" disabled><span class="icon" data-icon="copy"></span> Copy remote user link</button>
+        </div>
       </section>
-      <section class="setup-panel"><span class="section-icon green"><span class="icon" data-icon="import"></span></span><h2>Import a study</h2><p>Paste a TreeTest Studio or compatible treetestr study link.</p><label for="import-link">Study link</label><textarea id="import-link" rows="3" placeholder="https://…/#s=…"></textarea><p id="import-error" class="error" role="alert" hidden></p><button class="button secondary full" id="import-btn"><span class="icon" data-icon="import"></span> Import study</button></section>
-      <section class="note-panel"><span class="icon" data-icon="lock"></span><div><h2>Private by design</h2><p>Responses are stored on this device. Export JSON or CSV to collect them; nothing is sent automatically.</p></div></section>
+      <section class="note-panel"><span class="icon" data-icon="lock"></span><div><h2>Private by design</h2><p>Study setup and unfinished tests reset on refresh. Saved analysis results stay in this browser. Links contain the study definition, including accepted destinations, never participant responses.</p></div></section>
     </aside>
   </div>
 </section>
@@ -56,9 +71,9 @@
     <div class="hero-body"><p class="eyebrow"><span class="icon" data-icon="tree"></span> Tree test</p><h1 id="test-title"></h1><p class="hero-instructions" id="test-instructions"></p></div>
     <div class="hero-art tree-art" aria-hidden="true"><svg viewBox="0 0 330 150" fill="none"><circle cx="231" cy="73" r="65" fill="#DCE8FD"/><rect x="123" y="12" width="86" height="40" rx="9" stroke="#5B82BC" stroke-width="1.5" fill="#fff"/><path d="M143 27h47m-36 11h26" stroke="#7698CB" stroke-width="4" stroke-linecap="round"/><path d="M166 52v25M55 77h223M55 77v18m111-18v18m112-18v18" stroke="#5B82BC" stroke-width="2.3" stroke-linejoin="round"/><rect x="12" y="94" width="86" height="40" rx="9" fill="#fff" stroke="#7396C7" stroke-width="1.5"/><rect x="123" y="94" width="86" height="40" rx="9" fill="#fff" stroke="#7396C7" stroke-width="1.5"/><rect x="235" y="94" width="86" height="40" rx="9" fill="#E0F1E8" stroke="#568E75" stroke-width="1.5"/><path d="M29 108h51m-41 12h31M140 108h52m-42 12h32" stroke="#9EB8DD" stroke-width="4" stroke-linecap="round"/><path d="m264 114 7 7 19-19" stroke="#17664B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   </div>
-  <section class="panel test-welcome" id="test-welcome"><div class="section-icon blue"><span class="icon" data-icon="pointer"></span></div><h2>Ready to begin?</h2><p id="test-welcome-info"></p><ol class="instructions-list"><li>Read each scenario and explore the navigation labels.</li><li>Choose the location where you expect to find the information.</li><li>Go back whenever you need to. You can skip a task if you're unsure.</li></ol><div class="welcome-field"><label for="participant-code">Participant code (optional)</label><input id="participant-code" maxlength="120" placeholder="e.g. P01"></div><button class="button primary" id="begin-test"><span class="icon" data-icon="play"></span> Begin test</button></section>
+  <section class="panel test-welcome" id="test-welcome"><div class="section-icon blue"><span class="icon" data-icon="pointer"></span></div><h2>Ready to begin?</h2><p id="test-welcome-info"></p><ol class="instructions-list"><li>Read each scenario and explore the navigation labels.</li><li>Choose the location where you expect to find the information.</li><li>Go back whenever you need to. You can skip a task if you're unsure.</li></ol><div class="welcome-field"><label for="participant-code">Participant code (optional)</label><input id="participant-code" autocomplete="off" maxlength="120" placeholder="e.g. P01"></div><div class="study-form-actions"><button class="button primary" id="begin-test"><span class="icon" data-icon="play"></span> Begin test</button><button class="button secondary" id="finish-empty">Finish without answering</button></div></section>
   <div id="test-active" hidden>
-    <section class="progress-panel" aria-label="Task progress"><div class="progress-info"><div class="progress-line"><h2>Test progress</h2><span id="task-progress-label"></span></div><progress id="task-progress" max="1" value="0" aria-label="Tasks completed"></progress></div><div class="progress-actions"><button class="button secondary" id="restart-response"><span class="icon" data-icon="reset"></span> New response</button></div></section>
+    <section class="progress-panel" aria-label="Task progress"><div class="progress-info"><div class="progress-line"><h2>Test progress</h2><span id="task-progress-label"></span></div><progress id="task-progress" max="1" value="0" aria-label="Tasks completed"></progress></div><div class="progress-actions"><button class="button secondary" id="restart-response"><span class="icon" data-icon="reset"></span> New response</button><button class="button secondary" id="finish-remaining"><span class="icon" data-icon="check"></span> Finish with unanswered tasks</button></div></section>
     <div class="test-workspace">
       <section class="panel scenario-panel" aria-labelledby="scenario-heading"><div class="section-icon blue"><span class="icon" data-icon="list"></span></div><p class="field-hint" id="task-number"></p><h2 id="scenario-heading" tabindex="-1"></h2><p class="scenario-prompt" id="task-prompt"></p><p class="task-hint">Choose where you would look for the information described. You can select a category itself or explore its children.</p><button class="button secondary full" id="skip-task">Skip this task</button></section>
       <section class="panel navigation-panel" aria-labelledby="navigation-heading">
@@ -71,9 +86,9 @@
     </div>
   </div>
   <section id="test-complete" class="panel completion-panel" hidden aria-labelledby="complete-heading">
-    <span class="section-icon green"><span class="icon" data-icon="check"></span></span><h2 id="complete-heading">Test completed</h2><p id="complete-summary"></p><div class="welcome-field"><label for="complete-code">Participant code (optional)</label><input id="complete-code" maxlength="120"></div><div class="welcome-field"><label for="complete-notes">Comments (optional)</label><textarea id="complete-notes" rows="3" maxlength="3000" placeholder="Anything that made the navigation confusing?"></textarea></div>
-    <div class="completion-actions"><button class="button secondary" id="export-json"><span class="icon" data-icon="file"></span> Download JSON</button><button class="button primary" id="export-csv"><span class="icon" data-icon="file"></span> Download CSV</button></div>
+    <span class="section-icon green"><span class="icon" data-icon="check"></span></span><h2 id="complete-heading">Test completed</h2><p id="complete-summary"></p><div class="welcome-field"><label for="complete-code">Participant code (optional)</label><input id="complete-code" autocomplete="off" maxlength="120"></div><div class="welcome-field"><label for="complete-notes">Comments (optional)</label><textarea id="complete-notes" autocomplete="off" rows="3" maxlength="3000" placeholder="Anything that made the navigation confusing?"></textarea></div>
     <div id="research-completion" class="result-controls"><p id="save-result-status" role="status">Save the completed response to your local analysis workspace.</p><button class="button primary" id="save-result"><span class="icon" data-icon="chart"></span> Save to analysis</button><button class="button secondary" id="open-analysis"><span class="icon" data-icon="grid"></span> Open analysis results</button></div>
+    <div class="completion-actions"><button class="button secondary" id="export-json"><span class="icon" data-icon="file"></span> Download JSON</button><button class="button secondary" id="export-csv"><span class="icon" data-icon="file"></span> Download CSV</button></div>
     <p id="participant-send-hint" hidden>Download the JSON file and send it to the researcher.</p><button class="button secondary" id="another-test"><span class="icon" data-icon="plus"></span> Start another response</button>
   </section>
 </section>
@@ -89,7 +104,7 @@
     <div id="analysis-content"></div>
   </div>
 </section>
-<footer class="footer"><span><span class="icon" data-icon="save"></span><span id="save-status">Data stays on this device</span></span><span>TreeTest Studio <span class="footer-divider">·</span><button id="footer-help" class="text-btn">Accessibility &amp; help</button></span></footer>
+<footer class="footer"><span><span class="icon" data-icon="save"></span><span id="save-status">Only saved analysis results are kept on this device</span></span><span>TreeTest Studio <span class="footer-divider">·</span><button id="footer-help" class="text-btn">Accessibility &amp; help</button></span><div class="creator-credit"><span>Designed &amp; Built by <strong>Hanwen Zhang</strong> © 2026</span><span class="creator-credit-separator" aria-hidden="true">·</span><a href="https://owen65163-del.github.io/portfolio/" target="_blank" rel="noopener noreferrer" aria-label="More information: Hanwen Zhang's portfolio (opens in a new tab)">More information: Portfolio</a></div></footer>
 </main>
 <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>

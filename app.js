@@ -43,36 +43,45 @@ Object.assign(paths,{
  tree:'<rect x="9" y="2" width="6" height="5" rx="1"/><path d="M12 7v5M4 12h16M4 12v5m8-5v5m8-5v5"/><rect x="1" y="17" width="6" height="5" rx="1"/><rect x="9" y="17" width="6" height="5" rx="1"/><rect x="17" y="17" width="6" height="5" rx="1"/>',
  list:'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>'
 });
-const T=window.TreeTestCore,ACTIVE="treetest-studio:active:v1",DRAFT="treetest-studio:draft:v1";
-let study=null,draft={name:"",instructions:"",root:"Website",outline:"",tree:null,study_id:null,tasks:[]},activeView="setup",participantMode=false,state=null,opener=null;
+const T=window.TreeTestCore;
+const participantPage=document.body.dataset.mode==="remote";
+const legacyRemote=!participantPage&&/^#(?:s|remote)=/.test(location.hash);
+const participantMode=participantPage||legacyRemote;
+let study=null,draft=blankDraft(),draftBase=null,generatedStudy=null,generatedDraftSignature="",activeView=participantMode?"test":"setup",state=null,opener=null;
 function announce(message){$("live-status").textContent="";requestAnimationFrame(()=>$("live-status").textContent=message)}
 function saveStatus(message){$("save-status").textContent=message}
-function safeRead(key){try{return JSON.parse(localStorage.getItem(key)||"null")}catch{return null}}
-function safeWrite(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
-function saveDraft(){if(!participantMode)safeWrite(DRAFT,draft)}
-function responseKey(){return "treetest-studio:response:v1:"+T.hash(T.studyKey(study))}
-function initialState(){return {study_key:T.studyKey(study),response_id:T.uid(),participant:"",notes:"",phase:"welcome",started_at:"",completed_at:"",attempts:[],taskIndex:0,path:[study.tree.id],task_started_at:0,saved:false}}
-function loadState(){
- const raw=safeRead(responseKey()),fresh=initialState();
- if(!raw||raw.study_key!==fresh.study_key||!["welcome","active","complete"].includes(raw.phase)||!Array.isArray(raw.attempts))return fresh;
- try{
-  if(raw.phase==="complete"){T.normalizeResponse({format:"treetest-response",version:1,study,response_id:raw.response_id,participant:raw.participant,attempts:raw.attempts});return raw}
-  if(raw.phase==="active"&&raw.taskIndex===raw.attempts.length&&raw.taskIndex<study.tasks.length&&Array.isArray(raw.path)&&raw.path[0]===study.tree.id&&raw.path.every(id=>T.indexTree(study.tree).nodes.has(id)))return raw;
-  if(raw.phase==="welcome")return {...fresh,response_id:raw.response_id||fresh.response_id};
- }catch{}
- return fresh
+function clearOldDraftStorage(){
+  // Remove only the old setup and unfinished-test cache, never saved analysis.
+  for(const name of ["localStorage","sessionStorage"])try{
+    const storage=window[name];for(let i=storage.length-1;i>=0;i--){
+      const key=storage.key(i);
+      if(key&&/^treetest-studio:(active|draft|response):/.test(key))storage.removeItem(key);
+    }
+  }catch{}
 }
-function saveState(){if(study&&state){const ok=safeWrite(responseKey(),state);saveStatus(ok?"Progress saved on this device":"Local storage unavailable; export before closing.")}}
-function setActive(s){study=T.normalizeStudy(s);if(!participantMode)safeWrite(ACTIVE,study);state=loadState()}
+if(!participantMode)clearOldDraftStorage();
+function saveDraft(){
+  // Drafts are deliberately session-only. A modified draft needs new links.
+  if(!participantMode&&generatedStudy&&generatedDraftSignature!==JSON.stringify(draft))clearLinks("Study details changed. Save again to generate updated links.");
+}
+function initialState(){return {study_key:T.studyKey(study),response_id:T.uid(),participant:"",notes:"",phase:"welcome",started_at:"",completed_at:"",attempts:[],taskIndex:0,path:[study.tree.id],task_started_at:0,saved:false}}
+function saveState(){saveStatus(participantMode?"Download your JSON response before closing or refreshing.":activeView==="test"?"Unfinished tests reset on refresh. Save completed responses to analysis.":"Only saved analysis results are kept on this device")}
+function setActive(s){
+  const next=T.normalizeStudy(s);
+  if(!study||T.studyKey(study)!==T.studyKey(next)){study=next;state=initialState()}
+}
 function setView(view){
- if(participantMode)view="test";
- if(view==="test"&&!study){view="setup";announce("Create or import a study first.")}
+ if(participantMode){
+   activeView="test";if(!study)return;$("test-view").hidden=false;renderTest();document.title="TreeTest Studio — "+study.name;return;
+ }
+ if(view==="test"&&!study){view="setup";announce("Create or import a study first, then start it.")}
  activeView=view;
  for(const v of ["setup","test","analysis"]){$(v+"-view").hidden=v!==view;const e=$("nav-"+v);e.classList.toggle("active",v===view);if(v===view)e.setAttribute("aria-current","page");else e.removeAttribute("aria-current")}
- $("nav-test").disabled=!study;$("research-nav").hidden=participantMode;
+ $("nav-test").disabled=!study;
  if(view==="setup"){renderDraft();document.title="TreeTest Studio — Study setup"}
  if(view==="test"){renderTest();document.title="TreeTest Studio — "+study.name}
  if(view==="analysis"){document.title="TreeTest Studio — Analysis results";window.TreeAnalysis?.render()}
+ saveState();
 }
 const dialog=$("dialog");
 function showDialog(title,body,from=document.activeElement){
@@ -84,10 +93,34 @@ function closeDialog(restore=true){if(!restore)opener=null;dialog.close()}
 dialog.addEventListener("close",()=>{if(opener?.isConnected)opener.focus({preventScroll:true});opener=null});
 dialog.addEventListener("click",e=>{if(e.target.closest("[data-close]"))closeDialog()});
 function showHelp(trigger){
- showDialog("How to use TreeTest Studio",'<ol class="instructions-list"><li><strong>Setup.</strong> Create a navigation outline with two spaces per nested level. Apply the tree, write tasks, and select all accepted destinations.</li><li><strong>Test.</strong> Read the scenario, explore the navigation, and select a location. You can use Tab, Enter, and Space, or click and tap.</li><li><strong>Export.</strong> Download JSON or CSV, or save a finished response directly to analysis.</li><li><strong>Analyse.</strong> Import response files from the same study and inspect success, first clicks, paths, and outcomes.</li></ol><p>No identifying details are required. Results stay on this device unless exported.</p><div class="dialog-action"><button class="button primary" data-close>Got it</button></div>',trigger);
+ const common='<li><strong>Test.</strong> Read the scenario, explore the navigation, and select a location. You can use Tab, Enter, and Space, or click and tap.</li><li><strong>Skip or finish early.</strong> Skip a task if unsure, or choose Finish with unanswered tasks to record remaining scenarios as skipped.</li>';
+ const steps=participantMode?common+'<li><strong>Download.</strong> Download the completed JSON response and send it to the researcher.</li>':'<li><strong>Setup.</strong> Create a navigation outline with two spaces per nested level. Apply the tree, write tasks, and select all accepted destinations, or import a study.</li><li><strong>Save or start.</strong> Save creates an edit link, remote user link and optional study JSON. Start this study opens the test on this computer.</li>'+common+'<li><strong>Analyse.</strong> Save a completed local test directly to analysis, or import JSON results sent by remote participants.</li>';
+ showDialog("How to use TreeTest Studio",'<ol class="instructions-list">'+steps+'</ol><p>'+(participantMode?"No identifying details are required. Nothing is submitted automatically. Refreshing resets your test.":"Study setup and unfinished tests reset on refresh. Only saved analysis results stay in this browser.")+'</p><div class="dialog-action"><button class="button primary" data-close>Got it</button></div>',trigger);
 }
-function blankDraft(){return {name:"",instructions:"For each scenario, use the navigation to show where you would go to find what is described. We are testing the design, not you.",root:"Website",outline:"",tree:null,study_id:null,tasks:[{id:T.uid(),prompt:"",correct:[]}]}}
-function fillDraft(s){const n=T.normalizeStudy(s);draft={name:n.name,instructions:n.instructions,root:n.tree.label,outline:T.outline(n.tree),tree:n.tree,study_id:n.study_id,tasks:T.clone(n.tasks)};saveDraft();renderDraft()}
+function blankDraft(){return {name:"",instructions:"",root:"Website",outline:"",tree:null,study_id:null,tasks:[{id:T.uid(),prompt:"",correct:[]}]}}
+function fillDraft(s){const n=T.normalizeStudy(s);draft={name:n.name,instructions:n.instructions,root:n.tree.label,outline:T.outline(n.tree),tree:n.tree,study_id:n.study_id,tasks:T.clone(n.tasks)};draftBase=T.clone(n);saveDraft();renderDraft()}
+function clearLinks(message="Save the study to generate both links."){
+ generatedStudy=null;generatedDraftSignature="";$("link-status").textContent=message;
+ for(const type of ["edit","remote"]){$(type+"-link").value="";$(type+"-link-field").hidden=true;$("copy-"+type+"-link").disabled=true}
+ $("download-study").disabled=true;
+}
+function openTemplate(s=null,{clearHash=true}={}){
+ if(clearHash&&/^#(?:edit|s|remote)=/.test(location.hash))window.history.replaceState(null,"",location.pathname+location.search);
+ study=null;state=null;draftBase=null;clearLinks();
+ if(s)fillDraft(s);else{draft=blankDraft();renderDraft()}
+ $("setup-error").hidden=true;$("tree-error").hidden=true;setView("setup");
+}
+function studyURL(kind,definition){
+ const url=new URL(kind==="remote"?"participant.html":"index.html",location.href);
+ url.hash=(kind==="remote"?"remote":"edit")+"="+T.encodeStudy(definition);return url.href;
+}
+function displayLinks(definition){
+ generatedStudy=T.clone(definition);generatedDraftSignature=JSON.stringify(draft);
+ for(const type of ["edit","remote"]){$(type+"-link").value=studyURL(type,definition);$(type+"-link-field").hidden=false;$("copy-"+type+"-link").disabled=false}
+ $("download-study").disabled=false;$("link-status").textContent="Links are ready. Copy them or download a study JSON backup.";
+ if(location.hash.startsWith("#edit="))window.history.replaceState(null,"",location.pathname+location.search+"#edit="+T.encodeStudy(definition));
+ announce("Study saved. Both links are ready.");
+}
 function captureFields(){draft.name=$("study-name").value;draft.instructions=$("study-instructions").value;draft.root=$("root-name").value;draft.outline=$("tree-outline").value;saveDraft()}
 function treeList(node){return '<li><span class="tree-label">'+ico(node.children.length?"folder":"file")+'<span>'+esc(node.label)+'</span></span>'+(node.children.length?'<ul>'+node.children.map(treeList).join("")+'</ul>':"")+'</li>'}
 function renderTree(){
@@ -105,8 +138,6 @@ function renderTasks(){
 }
 function renderDraft(){
  $("study-name").value=draft.name;$("study-instructions").value=draft.instructions;$("root-name").value=draft.root;$("tree-outline").value=draft.outline;
- $("active-study-name").textContent=study?study.name+" · "+study.tasks.length+" tasks":"No active study. Start a new study to generate a participant link.";
- $("active-study-controls").hidden=!study;$("copy-link").disabled=!study;$("share-link").hidden=true;$("share-label").hidden=true;
  renderTree();renderTasks();
 }
 function applyTree(){
@@ -128,13 +159,19 @@ function pickDestinations(i,trigger){
  $("destination-options").querySelectorAll("input").forEach(el=>el.onchange=()=>{if(el.checked)selected.add(el.value);else selected.delete(el.value);$("selection-count").textContent=selected.size+" selected"});
  $("save-destinations").onclick=()=>{t.correct=[...selected];closeDialog(false);saveDraft();renderTasks();$("task-list").querySelector('[data-pick-task="'+i+'"]')?.focus();announce(t.correct.length+" accepted destinations saved.")};
 }
-function startStudy(){
+function commitStudy(saveOnly=false){
  const error=$("setup-error");error.hidden=true;
- if(!applyTree()){error.textContent="Fix the navigation outline before starting.";error.hidden=false;return}
+ if(!applyTree()){error.textContent="Fix the navigation outline before continuing.";error.hidden=false;return}
  try{
   let candidate=T.normalizeStudy({name:draft.name,instructions:draft.instructions,tree:draft.tree,tasks:draft.tasks,study_id:draft.study_id||T.uid()});
-  if(study&&candidate.study_id===study.study_id&&T.studyKey(candidate)!==T.studyKey(study))candidate=T.normalizeStudy({...candidate,study_id:T.uid()});
-  draft.study_id=candidate.study_id;saveDraft();setActive(candidate);setView("test");focusHeading("test-title");announce("Study ready: "+candidate.name);
+  if(draftBase&&candidate.study_id===draftBase.study_id&&T.studyKey(candidate)!==T.studyKey(draftBase))candidate=T.normalizeStudy({...candidate,study_id:T.uid()});
+  fillDraft(candidate);
+  if(saveOnly){
+    if(study&&T.studyKey(study)!==T.studyKey(candidate)){study=null;state=null;$("nav-test").disabled=true}
+    displayLinks(candidate);$("link-status").scrollIntoView?.({block:"nearest"});
+  }else{
+    setActive(candidate);setView("test");focusHeading("test-title");announce("Study ready: "+candidate.name);
+  }
  }catch(e){error.textContent=e.message;error.hidden=false;error.scrollIntoView?.({block:"nearest"})}
 }
 function focusHeading(id){const e=$(id);e.setAttribute("tabindex","-1");e.focus({preventScroll:false})}
@@ -142,13 +179,14 @@ function renderTest(){
  const idx=T.indexTree(study.tree);
  $("test-title").textContent=study.name;$("test-instructions").textContent=study.instructions||"Read each task and choose the navigation location where you would look. We are testing the design, not you.";
  $("test-welcome").hidden=state.phase!=="welcome";$("test-active").hidden=state.phase!=="active";$("test-complete").hidden=state.phase!=="complete";
- $("research-completion").hidden=participantMode;$("participant-send-hint").hidden=!participantMode;
+ if(!participantMode){$("research-completion").hidden=false;$("participant-send-hint").hidden=true;}
  if(state.phase==="welcome"){$("test-welcome-info").textContent=study.tasks.length+" tasks · "+(idx.order.length-1)+" navigation items";$("participant-code").value=state.participant||""}
  else if(state.phase==="complete"){
-   $("complete-summary").textContent="Thank you. You have completed "+study.tasks.length+" tasks. You can now download the response.";
+   const skipped=state.attempts.filter(a=>a.skipped).length;
+   $("complete-summary").textContent="Thank you. "+(study.tasks.length-skipped)+" of "+study.tasks.length+" tasks answered"+(skipped?" · "+skipped+" skipped":"")+". "+(participantMode?"Download your JSON response and send it back to the researcher.":"Save the response to analysis or export it.");
    $("complete-code").value=state.participant||"";$("complete-notes").value=state.notes||"";
-   $("save-result-status").textContent=state.saved?"Response saved to Analysis results. You may update the saved response.":"Save the completed response to your local analysis workspace.";
-   $("save-result").innerHTML=ico(state.saved?"check":"chart")+(state.saved?" Update saved response":" Save to analysis");
+   if(!participantMode){$("save-result-status").textContent=state.saved?"Response saved to Analysis results. You may update the saved response.":"Save the completed response to your local analysis workspace.";
+   $("save-result").innerHTML=ico(state.saved?"check":"chart")+(state.saved?" Update saved response":" Save to analysis");}
  }else{
    const task=study.tasks[state.taskIndex];$("task-progress").max=study.tasks.length;$("task-progress").value=state.attempts.length;
    $("task-progress-label").textContent=state.attempts.length+" of "+study.tasks.length+" completed";
@@ -175,6 +213,7 @@ function navigate(id){
  state.path.push(id);renderNavigation(idx);saveState();$("current-node").setAttribute("tabindex","-1");$("current-node").focus({preventScroll:true});announce("Current location: "+idx.labelPath(id));
 }
 function beginTest(){
+ if(!study||state.phase!=="welcome")return;
  state.participant=$("participant-code").value.trim().slice(0,120);state.phase="active";state.started_at=new Date().toISOString();state.task_started_at=Date.now();state.path=[study.tree.id];renderTest();focusHeading("scenario-heading");announce("Task 1 of "+study.tasks.length+".")
 }
 function finishTask(skipped){
@@ -184,47 +223,131 @@ function finishTask(skipped){
  if(state.taskIndex===study.tasks.length){state.phase="complete";state.completed_at=new Date().toISOString();renderTest();focusHeading("complete-heading");announce("All tasks completed. Download your response.");}
  else{state.path=[study.tree.id];state.task_started_at=Date.now();renderTest();focusHeading("scenario-heading");announce("Task "+(state.taskIndex+1)+" of "+study.tasks.length+".")}
 }
+function finishRemaining(trigger=document.activeElement){
+ if(!study||!["welcome","active"].includes(state.phase))return;
+ const remaining=study.tasks.length-state.attempts.length;
+ showDialog("Finish with unanswered tasks?",'<p>'+remaining+' remaining '+(remaining===1?"task will":"tasks will")+' be recorded as skipped. Any task you have not opened will be marked not started, with no recorded time.</p><div class="dialog-action"><button class="button secondary" data-close>Keep testing</button><button class="button primary" id="confirm-finish-remaining">Finish test</button></div>',trigger);
+ $("confirm-finish-remaining").onclick=()=>{
+   const idx=T.indexTree(study.tree);
+   if(state.phase==="welcome")state.participant=$("participant-code").value.trim().slice(0,120);
+   else if(state.phase==="active"){
+     state.attempts.push(T.scoreAttempt(study.tasks[state.taskIndex],{path:state.path,selected_id:null,skipped:true,duration_ms:Math.max(0,Date.now()-state.task_started_at)},idx));state.taskIndex++;
+   }
+   while(state.taskIndex<study.tasks.length){
+     state.attempts.push(T.scoreAttempt(study.tasks[state.taskIndex],{path:[idx.root],selected_id:null,skipped:true,unattempted:true,duration_ms:null},idx));state.taskIndex++;
+   }
+   state.phase="complete";state.completed_at=new Date().toISOString();
+   closeDialog(false);renderTest();focusHeading("complete-heading");announce("Response completed with unanswered tasks.");
+ };
+}
 function startNewResponse(trigger=document.activeElement){
- if(!study)return;
+ if(participantMode||!study)return;
  showDialog("Start a new response?",'<p>Keep the same study and begin a new participant test. '+(state?.saved?"Your saved response remains in Analysis results.":"Export the current response first if you want to retain it.")+'</p><div class="dialog-action"><button class="button secondary" data-close>Cancel</button><button class="button primary" id="confirm-new">Start new response</button></div>',trigger);
  $("confirm-new").onclick=()=>{state=initialState();closeDialog(false);setView("test");focusHeading("test-title");announce("New response ready.")}
 }
 function syncResponse(){if(state?.phase==="complete"){state.participant=$("complete-code").value.trim();state.notes=$("complete-notes").value;saveState()}}
-function resultData(){return T.normalizeResponse({format:"treetest-response",version:1,response_id:state.response_id,study,participant:state.participant,notes:state.notes,started_at:state.started_at,completed_at:state.completed_at,attempts:state.attempts})}
+function resultData(){return T.normalizeResponse({format:"treetest-response",version:state.attempts.some(a=>a.unattempted)?2:1,response_id:state.response_id,study,participant:state.participant,notes:state.notes,started_at:state.started_at,completed_at:state.completed_at,attempts:state.attempts})}
 function download(name,content,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function csvCell(x){let s=String(x??"");if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function csvDownload(name,header,rows){download(name,"\ufeff"+[header,...rows].map(r=>r.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8")}
 const responseFilename=r=>"treetest-"+(r.participant||r.response_id.slice(0,8)).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,40);
 function rawRows(r){
  const idx=T.indexTree(r.study.tree);
- return r.attempts.map(a=>{const t=r.study.tasks.find(t=>t.id===a.task_id);return [r.study.study_id,r.study.name,r.response_id,r.participant,t.id,t.prompt,T.outcomeNames[a.outcome],a.success,a.direct,a.first_click_id?idx.nodes.get(a.first_click_id).label:"",a.first_click_correct,a.selected_id?idx.labelPath(a.selected_id):"",a.path.map(id=>idx.nodes.get(id).label).join(" > "),a.backtracks,a.duration_ms/1000,r.notes,r.completed_at,r.synthetic]})
+ return r.attempts.map(a=>{const t=r.study.tasks.find(t=>t.id===a.task_id);return [r.study.study_id,r.study.name,r.response_id,r.participant,t.id,t.prompt,T.outcomeNames[a.outcome],a.unattempted===true,a.success,a.direct,a.first_click_id?idx.nodes.get(a.first_click_id).label:"",a.first_click_correct,a.selected_id?idx.labelPath(a.selected_id):"",a.unattempted?"":a.path.map(id=>idx.nodes.get(id).label).join(" > "),a.backtracks,a.duration_ms===null?"":a.duration_ms/1000,r.notes,r.completed_at,r.synthetic]})
 }
-const rawHeader=["study_id","study_name","response_id","participant","task_id","task","outcome","success","direct","first_click","first_click_correct","destination","navigation_path","backtracks","elapsed_seconds","notes","completed_at","synthetic"];
+const rawHeader=["study_id","study_name","response_id","participant","task_id","task","outcome","not_started","success","direct","first_click","first_click_correct","destination","navigation_path","backtracks","elapsed_seconds","notes","completed_at","synthetic"];
 function exportResult(format){syncResponse();const r=resultData();if(format==="json")download(responseFilename(r)+".json",JSON.stringify(r,null,2),"application/json;charset=utf-8");else csvDownload(responseFilename(r)+".csv",rawHeader,rawRows(r));announce(format.toUpperCase()+" response prepared for download.")}
-function saveResult(){syncResponse();try{const r=resultData(),status=window.TreeAnalysis.addLocal(r);state.saved=true;saveState();$("save-result-status").textContent=status.persisted?"Response saved to Analysis results.":"Response available in this session; export a backup before closing.";$("save-result").innerHTML=ico("check")+" Update saved response";announce("Response saved to Analysis results.")}catch(e){$("save-result-status").textContent=e.message}}
-$("nav-setup").onclick=()=>setView("setup");$("nav-test").onclick=()=>setView("test");$("nav-analysis").onclick=()=>setView("analysis");
-$("brand-link").onclick=e=>{e.preventDefault();setView(participantMode?"test":"setup")};
-$("help-btn").onclick=e=>showHelp(e.currentTarget);$("footer-help").onclick=e=>showHelp(e.currentTarget);
-for(const id of ["study-name","study-instructions","root-name","tree-outline"])$(id).oninput=captureFields;
-$("apply-tree").onclick=applyTree;$("add-task").onclick=()=>{if(draft.tasks.length>=30){announce("Maximum 30 tasks.");return}draft.tasks.push({id:T.uid(),prompt:"",correct:[]});saveDraft();renderTasks();$("prompt-"+(draft.tasks.length-1)).focus()};
-$("blank-btn").onclick=()=>{draft=blankDraft();saveDraft();renderDraft();$("study-name").focus();announce("Blank study ready.")};
-$("sample-btn").onclick=()=>{fillDraft(T.sample);announce("Example navigation and tasks loaded.")};
-$("start-study").onclick=startStudy;
-$("import-btn").onclick=()=>{const e=$("import-error");try{const next=T.decodeStudy($("import-link").value);fillDraft(next);e.hidden=true;announce("Study imported into setup.")}catch(ex){e.textContent=ex.message;e.hidden=false}};
-$("copy-link").onclick=async()=>{if(!study)return;const link=location.origin+location.pathname+"#s="+T.encodeStudy(study);$("share-link").hidden=false;$("share-label").hidden=false;$("share-link").value=link;try{await navigator.clipboard.writeText(link);announce("Participant link copied.");$("copy-link").innerHTML=ico("check")+" Copied participant link"}catch{$("share-link").focus();$("share-link").select();announce("Select and copy the participant link.")}};
-$("resume-test").onclick=()=>setView("test");$("setup-new-response").onclick=e=>startNewResponse(e.currentTarget);
-$("begin-test").onclick=beginTest;$("nav-back").onclick=()=>{const idx=T.indexTree(study.tree),current=idx.nodes.get(state.path.at(-1));if(current.parent)navigate(current.parent)};
-$("choose-node").onclick=()=>finishTask(false);$("skip-task").onclick=()=>{showDialog("Skip this task?",'<p>This task will be recorded as skipped. Continue to the next scenario?</p><div class="dialog-action"><button class="button secondary" data-close>Keep exploring</button><button class="button primary" id="confirm-skip">Skip task</button></div>');$("confirm-skip").onclick=()=>{closeDialog(false);finishTask(true)}};
-for(const id of ["restart-response","another-test"])$(id).onclick=e=>startNewResponse(e.currentTarget);
-$("complete-code").onchange=syncResponse;$("complete-notes").onchange=syncResponse;
-$("export-json").onclick=()=>exportResult("json");$("export-csv").onclick=()=>exportResult("csv");$("save-result").onclick=saveResult;$("open-analysis").onclick=()=>{syncResponse();setView("analysis");focusHeading("analysis-heading")};
-function loadInitial(){
- if(location.hash.startsWith("#s=")){try{participantMode=true;setActive(T.decodeStudy(location.hash));$("brand-link").setAttribute("aria-label","TreeTest Studio, participant test");setView("test");return}catch(e){participantMode=false;announce(e.message)}}
- try{const saved=safeRead(ACTIVE);if(saved)setActive(saved)}catch{}
- const stored=safeRead(DRAFT);
- if(stored&&Array.isArray(stored.tasks)&&typeof stored.outline==="string"){draft=stored}
- else if(study){fillDraft(study)}else draft=blankDraft();
- setView("setup")
+function saveResult(){if(participantMode)return;syncResponse();try{const r=resultData(),status=window.TreeAnalysis.addLocal(r);state.saved=true;saveState();$("save-result-status").textContent=status.persisted?"Response saved to Analysis results.":"Response available in this session; export a backup before closing.";$("save-result").innerHTML=ico("check")+" Update saved response";announce("Response saved to Analysis results.")}catch(e){$("save-result-status").textContent=e.message}}
+function parseImportedStudy(text){
+  let value=String(text).trim();
+  if(!value)throw new Error("The study file or link is empty.");
+  if(value.startsWith("{")||value.startsWith('"')){
+    let raw;try{raw=JSON.parse(value)}catch{throw new Error("Invalid study JSON.")}
+    if(typeof raw==="string")return T.decodeStudy(raw);
+    if(raw?.format==="treetest-study")raw=raw.study;
+    else if(raw?.format)throw new Error("This is not a study definition. Import response files in Analysis results.");
+    return T.normalizeStudy(raw);
+  }
+  // Browser shortcuts and plain text files containing a study URL are also accepted.
+  const url=value.match(/(?:https?:|file:)\/\/[^\s<>"']+/i);
+  if(url)value=url[0].replace(/&amp;/g,"&");
+  return T.decodeStudy(value);
 }
-staticIcons();loadInitial();
-window.addEventListener("hashchange",()=>location.reload());
+function showStudyImport(trigger){
+  showDialog("Import a study",'<button type="button" class="import-drop study-import-drop" id="study-import-drop">'+ico("upload")+'<span><strong>Drop study JSON or a study link here</strong><small>or browse files</small></span></button><input id="study-import-file" type="file" accept=".json,.txt,.url,.webloc,application/json,text/plain" class="sr-only" tabindex="-1" aria-label="Choose study file"><form id="study-link-import" class="study-link-import" autocomplete="off"><label for="study-import-link">Paste study link</label><div class="study-link-import-row"><input id="study-import-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" required data-autofocus placeholder="Paste a copied study link here"><button class="button primary" type="submit">'+ico("import")+' Import link</button></div><p class="field-hint">Open a copied study link to edit its study details.</p></form><p id="study-import-error" class="error" role="alert" hidden></p>',trigger);
+  const drop=$("study-import-drop"),fileInput=$("study-import-file"),linkForm=$("study-link-import"),linkInput=$("study-import-link");
+  const fail=message=>{if(drop.isConnected&&dialog.open){$("study-import-error").textContent=message;$("study-import-error").hidden=false}};
+  const importText=text=>{
+    if(!drop.isConnected||!dialog.open)return;
+    try{const next=parseImportedStudy(text);closeDialog(false);openTemplate(next);$("study-name").focus();announce("Study imported. Edit the study details, then save or start.")}
+    catch(e){fail(e.message)}
+  };
+  linkForm.onsubmit=e=>{e.preventDefault();importText(linkInput.value)};
+  linkInput.oninput=()=>{$("study-import-error").hidden=true};
+  const importFiles=async files=>{
+    if(files.length!==1){fail("Choose one study file.");return}
+    const file=files[0];
+    if(file.size>2*1024*1024){fail("Study files must be under 2 MB.");return}
+    drop.disabled=true;
+    try{importText(await file.text())}catch{fail("The file could not be read.")}
+    finally{drop.disabled=false;fileInput.value=""}
+  };
+  drop.onclick=()=>fileInput.click();fileInput.onchange=()=>{if(fileInput.files.length)importFiles(fileInput.files)};
+  drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over");e.dataTransfer.dropEffect="copy"});
+  drop.addEventListener("dragleave",e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove("over")});
+  drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");if(e.dataTransfer.files.length)importFiles(e.dataTransfer.files);else importText(e.dataTransfer.getData("text/uri-list")||e.dataTransfer.getData("text/plain"))});
+  drop.onpaste=e=>{e.preventDefault();if(e.clipboardData.files.length)importFiles(e.clipboardData.files);else importText(e.clipboardData.getData("text/plain"))};
+}
+
+// Shared controls present in the separate participant page.
+$("help-btn").onclick=e=>showHelp(e.currentTarget);$("footer-help").onclick=e=>showHelp(e.currentTarget);
+$("begin-test").onclick=beginTest;
+$("finish-empty").onclick=e=>finishRemaining(e.currentTarget);$("finish-remaining").onclick=e=>finishRemaining(e.currentTarget);
+$("nav-back").onclick=()=>{const idx=T.indexTree(study.tree),current=idx.nodes.get(state.path.at(-1));if(current.parent)navigate(current.parent)};
+$("choose-node").onclick=()=>finishTask(false);$("skip-task").onclick=()=>{showDialog("Skip this task?",'<p>This task will be recorded as skipped. Continue to the next scenario?</p><div class="dialog-action"><button class="button secondary" data-close>Keep exploring</button><button class="button primary" id="confirm-skip">Skip task</button></div>');$("confirm-skip").onclick=()=>{closeDialog(false);finishTask(true)}};
+$("complete-code").onchange=syncResponse;$("complete-notes").onchange=syncResponse;
+$("export-json").onclick=()=>{exportResult("json");if(participantMode)$("participant-send-hint").textContent="Send the downloaded JSON response to your researcher before closing this page."};
+staticIcons();
+document.querySelector(".skip").onclick=e=>{e.preventDefault();$("main").focus();$("main").scrollIntoView({block:"start"})};
+if(legacyRemote){
+ $("setup-view").hidden=true;$("research-nav").hidden=true;
+ const url=new URL("participant.html",location.href);url.hash=location.hash;location.replace(url.href);
+}else if(participantPage){
+ try{if(!/^#(?:remote|s)=/.test(location.hash))throw Error("Missing study link.");setActive(T.decodeStudy(location.hash));setView("test")}
+ catch(e){$("test-view").hidden=true;$("remote-error").hidden=false;document.title="TreeTest Studio — Study link unavailable"}
+}else{
+ // The same workflow buttons are used in the desktop header and mobile dock.
+ const navigateWorkflow=view=>{
+   const previous=activeView;setView(view);
+   if(previous!==activeView&&window.matchMedia?.("(max-width: 900px)")?.matches)window.scrollTo?.({top:0,left:0,behavior:"auto"});
+ };
+ $("nav-setup").onclick=()=>navigateWorkflow("setup");$("nav-test").onclick=()=>navigateWorkflow("test");$("nav-analysis").onclick=()=>navigateWorkflow("analysis");
+ $("brand-link").onclick=e=>{e.preventDefault();navigateWorkflow("setup")};
+ for(const id of ["study-name","study-instructions","root-name","tree-outline"])$(id).oninput=captureFields;
+ $("apply-tree").onclick=applyTree;
+ $("add-task").onclick=()=>{if(draft.tasks.length>=30){announce("Maximum 30 tasks.");return}draft.tasks.push({id:T.uid(),prompt:"",correct:[]});saveDraft();renderTasks();$("prompt-"+(draft.tasks.length-1)).focus()};
+ $("blank-btn").onclick=()=>{openTemplate();$("study-name").focus();announce("Blank study ready.")};
+ $("sample-btn").onclick=()=>{openTemplate(T.sample);announce("Example navigation and tasks loaded.")};
+ $("save-study").onclick=()=>commitStudy(true);$("start-study").onclick=()=>commitStudy(false);
+ $("import-btn").onclick=e=>showStudyImport(e.currentTarget);
+ for(const type of ["edit","remote"]){
+   $("copy-"+type+"-link").onclick=async()=>{
+     if(!generatedStudy)return;const input=$(type+"-link"),button=$("copy-"+type+"-link");
+     try{await navigator.clipboard.writeText(input.value);announce("Study link copied.");button.innerHTML=ico("check")+" Copied link";setTimeout(()=>{button.innerHTML=ico("copy")+(type==="edit"?" Copy edit study link":" Copy remote user link")},1600)}
+     catch{input.focus();input.select();announce("Select and copy this study link.")}
+   };
+ }
+ $("download-study").onclick=()=>{
+   if(!generatedStudy)return;
+   const name=generatedStudy.name.toLowerCase().replace(/[^a-z0-9_-]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"study";
+   download("treetest-study-"+name+".json",JSON.stringify({format:"treetest-study",version:1,study:generatedStudy},null,2),"application/json;charset=utf-8");announce("Study JSON prepared for download.");
+ };
+ for(const id of ["restart-response","another-test"])$(id).onclick=e=>startNewResponse(e.currentTarget);
+ $("export-csv").onclick=()=>exportResult("csv");$("save-result").onclick=saveResult;$("open-analysis").onclick=()=>{syncResponse();setView("analysis");focusHeading("analysis-heading")};
+ if(location.hash.startsWith("#edit=")){
+   try{openTemplate(T.decodeStudy(location.hash),{clearHash:false});announce("Study opened for editing.")}
+   catch(e){openTemplate(null,{clearHash:false});$("setup-error").textContent=e.message;$("setup-error").hidden=false;}
+ }else openTemplate(null,{clearHash:false});
+}
+window.addEventListener("hashchange",e=>{if(/^#(?:edit|remote|s)=/.test(location.hash)||/^#(?:edit|remote|s)=/.test(new URL(e.oldURL).hash))location.reload()});
+window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
